@@ -2,11 +2,18 @@
 document.addEventListener('DOMContentLoaded', function() {
     'use strict';
 
-    const statusDot = document.getElementById('statusDot');
+    const format = new Intl.NumberFormat('ru-RU');
     const statusText = document.getElementById('statusText');
     const blockedCount = document.getElementById('blockedCount');
     const totalBlocked = document.getElementById('totalBlocked');
     const toggleButton = document.getElementById('toggleButton');
+
+    chrome.storage.onChanged.addListener((changes, area) => {
+        if (area === 'local' && changes.totalBlocked) {
+            loadTotalStats();
+            if (isSupportedSearchPage(activeTab?.url)) loadPageStats(activeTab.id);
+        }
+    });
 
     let activeTab = null;
 
@@ -64,17 +71,17 @@ document.addEventListener('DOMContentLoaded', function() {
     function loadPageStats(tabId) {
         chrome.tabs.sendMessage(tabId, { action: 'getStats' }, function(response) {
             if (chrome.runtime.lastError || !response) {
-                blockedCount.textContent = '0';
+                blockedCount.textContent = '—';
                 return;
             }
 
-            blockedCount.textContent = response.blockedCount || 0;
+            blockedCount.textContent = format.format(response.blockedCount || 0);
         });
     }
 
     function loadTotalStats() {
         chrome.storage.local.get(['totalBlocked'], function(result) {
-            totalBlocked.textContent = result.totalBlocked || 0;
+            totalBlocked.textContent = format.format(result.totalBlocked || 0);
         });
     }
 
@@ -85,9 +92,9 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     function showUnsupportedPageState() {
-        statusDot.style.background = '#ccc';
-        statusText.textContent = 'Неактивен';
-        blockedCount.textContent = '0';
+        document.body.dataset.state = 'unsupported';
+        statusText.textContent = 'Вне поиска Яндекса';
+        blockedCount.textContent = '—';
         loadTotalStats();
 
         toggleButton.disabled = true;
@@ -99,15 +106,15 @@ document.addEventListener('DOMContentLoaded', function() {
         toggleButton.disabled = false;
 
         if (isEnabled) {
-            statusDot.style.background = '#4CAF50';
-            statusText.textContent = 'Активен';
+            document.body.dataset.state = 'on';
+            statusText.textContent = 'Блокировка включена';
             toggleButton.textContent = 'Отключить на этой странице';
             toggleButton.classList.remove('disabled');
             return;
         }
 
-        statusDot.style.background = '#ff6b6b';
-        statusText.textContent = 'Отключен';
+        document.body.dataset.state = 'off';
+        statusText.textContent = 'Блокировка отключена';
         toggleButton.textContent = 'Включить на этой странице';
         toggleButton.classList.remove('disabled');
     }

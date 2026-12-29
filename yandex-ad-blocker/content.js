@@ -26,28 +26,15 @@
         '.direct-wrapper'
     ];
 
-    // Рекламные домены встречаются даже тогда, когда видимая метка "реклама" спрятана глубже в разметке.
-    const AD_LINK_SELECTORS = [
-        'a[href*="//an.yandex."]',
-        'a[href*="//yabs.yandex."]',
-        'a[href*="//awaps.yandex."]',
-        'a[href*="//yandexadexchange."]'
-    ];
-
-    // Проверяем короткие подписи и служебные атрибуты. Полный текст результата не трогаем, чтобы не ловить "ad" в обычных словах.
-    const AD_MARKER_SELECTORS = [
-        '.label',
-        '.organic__label',
-        '.organic__subtitle',
-        '.serp-item__label',
-        '[aria-label]',
-        '[title]'
-    ];
+    const DIRECT = DIRECT_AD_SELECTORS.join(',');
+    const TARGET = RESULT_CONTAINER_SELECTOR + ', .serp-adv__link';
+    const LABEL = '.label,.organic__label,.organic__subtitle,.serp-item__label';
+    const CONTENT = 'h1,h2,h3,h4,[role="heading"],.organic__title,.organic__text,.text-container,.snippet,p';
+    const SIGNAL = [DIRECT, LABEL, 'span', 'small', 'div', 'a[href]', '[aria-label]', '[title]', '[data-cid]', '[data-bem]', '.organic'].join(',');
+    const AD_HOST = /^(?:(?:an|awaps|yabs)\.yandex\.(?:ru|com|kz|by|uz|com\.tr)|(?:[\w-]+\.)*yandexadexchange\.(?:net|ru|com))\.?$/i;
 
     // Интерфейс поиска не скрываем, даже если внутри Яндекс использует похожие классы или data-атрибуты.
     const SEARCH_UI_SELECTOR = [
-        'html',
-        'body',
         'header',
         'nav',
         'form',
@@ -79,22 +66,21 @@
     let totalStatsTimer = null;
     let pendingTotalIncrement = 0;
 
-    function hideElement(element) {
-        if (!element || element.getAttribute(BLOCKED_ATTR) === 'true' || shouldKeepVisible(element)) {
-            return false;
+    const counted = new WeakSet();
+    const dirty = new Set();
+
+    function checkBlock(element) {
+        const hide = !shouldKeepVisible(element) && (hasSignal(element) ||
+            Array.prototype.some.call(element.querySelectorAll(SIGNAL), hasSignal));
+        if (!hide) {
+            element.removeAttribute(BLOCKED_ATTR);
+            return;
         }
-
         element.setAttribute(BLOCKED_ATTR, 'true');
-
-        // Инлайн-стили дублируют CSS-правило: так блок остается скрытым после динамических перерисовок выдачи.
-        element.style.setProperty('display', 'none', 'important');
-        element.style.setProperty('visibility', 'hidden', 'important');
-        element.style.setProperty('opacity', '0', 'important');
-        element.style.setProperty('height', '0', 'important');
-        element.style.setProperty('overflow', 'hidden', 'important');
-
-        recordBlockedElement();
-        return true;
+        if (!counted.has(element)) {
+            counted.add(element);
+            recordBlockedElement();
+        }
     }
 
     function recordBlockedElement() {
@@ -128,7 +114,7 @@
     }
 
     function shouldKeepVisible(element) {
-        if (element.matches(SEARCH_UI_SELECTOR)) {
+        if (element.closest(SEARCH_UI_SELECTOR)) {
             return true;
         }
 
@@ -140,11 +126,6 @@
             '.search-input__text',
             '.search3__input'
         ].join(', ')));
-    }
-
-    function closestBlockTarget(element) {
-        const target = element.closest(RESULT_CONTAINER_SELECTOR);
-        return target || element;
     }
 
     function hasAdToken(value) {
@@ -165,22 +146,28 @@
         return /(^|[\s_-])(adv|advert|serp-adv|direct-item|direct-wrapper)([\s_-]|$)/i.test(value);
     }
 
-    function hasAdMarkerText(container) {
-        const markedElements = Array.from(container.querySelectorAll(AD_MARKER_SELECTORS.join(', ')));
-        const shortTextElements = Array.from(container.querySelectorAll('*')).filter(element => {
-            const text = getOwnText(element);
-            return text && text.length <= 80;
-        });
+    function hasSignal(node) {
+        if (node.matches(DIRECT)) return true;
+        if (node.matches(RESULT_CONTAINER_SELECTOR) && hasAdAttributes(node)) return true;
+        if (node.matches('a[href]')) {
+            try {
+                const url = new URL(node.getAttribute('href'), document.baseURI);
+                if (/^https?:$/.test(url.protocol) && AD_HOST.test(url.hostname)) return true;
+            } catch {
+                // У ссылки может быть некорректный адрес.
+            }
+        }
+        if (node.closest(CONTENT)) return false;
+        const label = node.matches(LABEL);
+        if (!label && node.closest('a,button')) return false;
+        if (isAdLabel(node.getAttribute('aria-label')) || isAdLabel(node.getAttribute('title'))) return true;
+        if (label) return isAdLabel(node.textContent);
+        return node.matches('span,small,div') && !node.childElementCount &&
+            AD_LABELS.has(normalize(node.textContent));
+    }
 
-        return markedElements.concat(shortTextElements).some(marker => {
-            const values = [
-                getOwnText(marker),
-                marker.getAttribute('aria-label'),
-                marker.getAttribute('title')
-            ];
-
-            return values.some(isAdLabel);
-        });
+    function normalize(value) {
+        return value.replace(/[\u200b-\u200f\u2060\ufeff]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
     }
 
     function isAdLabel(value) {
@@ -188,7 +175,8 @@
             return false;
         }
 
-        const text = value.replace(/\s+/g, ' ').trim().toLowerCase();
+        const text = normalize(value);
+
         if (!text || text.length > 80) {
             return false;
         }
@@ -198,64 +186,58 @@
             text.startsWith('промо:');
     }
 
-    function getOwnText(element) {
-        return Array.from(element.childNodes)
-            .filter(node => node.nodeType === Node.TEXT_NODE)
-            .map(node => node.textContent)
-            .join(' ')
-            .replace(/\s+/g, ' ')
-            .trim();
-    }
-
-    function hasAdLink(container) {
-        return AD_LINK_SELECTORS.some(selector => container.querySelector(selector));
-    }
-
     function hasAdAttributes(container) {
         return hasAdToken(container.getAttribute('data-cid')) ||
             hasAdToken(container.getAttribute('data-bem')) ||
             hasAdClass(container.className);
     }
 
-    function scanForAds() {
-        // Сначала убираем очевидные рекламные узлы, затем проверяем обычные контейнеры по ссылкам, меткам и атрибутам.
-        DIRECT_AD_SELECTORS.forEach(selector => {
-            document.querySelectorAll(selector).forEach(element => {
-                hideElement(closestBlockTarget(element));
-            });
-        });
-
-        document.querySelectorAll(RESULT_CONTAINER_SELECTOR).forEach(container => {
-            if (container.getAttribute(BLOCKED_ATTR) === 'true') {
-                return;
-            }
-
-            if (hasAdAttributes(container) || hasAdLink(container) || hasAdMarkerText(container)) {
-                hideElement(container);
-            }
-        });
+    function queueBlock(node) {
+        let block = node.closest(TARGET);
+        if (!block) return;
+        // Вложенные .organic и метка относятся к одной карточке выдачи.
+        block = block.closest('.serp-item') || block;
+        dirty.add(block);
     }
 
-    function scheduleScan() {
-        if (scanTimer) {
-            return;
-        }
+    function collect(root) {
+        if (root.nodeType !== Node.ELEMENT_NODE) return;
+        queueBlock(root);
+        root.querySelectorAll(TARGET).forEach(queueBlock);
+    }
 
-        // Выдача обновляется пачками DOM-мутаций. Небольшая задержка склеивает их в один проход.
-        scanTimer = setTimeout(() => {
-            scanTimer = null;
-            scanForAds();
-        }, 150);
+    function flush() {
+        scanTimer = null;
+        for (const block of dirty) {
+            if (!block.isConnected) continue;
+            if (!block.matches(TARGET) || block.parentElement?.closest('[' + BLOCKED_ATTR + ']')) {
+                block.removeAttribute(BLOCKED_ATTR);
+            } else {
+                checkBlock(block);
+            }
+        }
+        dirty.clear();
     }
 
     function startBlocking() {
-        scanForAds();
-
-        // Нужен для догрузки результатов и внутренних переходов без полной перезагрузки страницы.
-        observer = new MutationObserver(scheduleScan);
+        collect(document.documentElement);
+        flush();
+        observer = new MutationObserver(records => {
+            for (const record of records) {
+                const node = record.target.nodeType === Node.TEXT_NODE ? record.target.parentElement : record.target;
+                if (!node?.isConnected) continue;
+                if (node.hasAttribute(BLOCKED_ATTR)) dirty.add(node);
+                queueBlock(node);
+                record.addedNodes.forEach(collect);
+                if (record.attributeName === 'class' && !node.matches(TARGET)) {
+                    node.querySelectorAll(TARGET).forEach(queueBlock);
+                }
+            }
+            if (dirty.size && !scanTimer) scanTimer = setTimeout(flush, 60);
+        });
         observer.observe(document.documentElement, {
-            childList: true,
-            subtree: true
+            childList: true, subtree: true, characterData: true,
+            attributeFilter: ['class', 'href', 'aria-label', 'title', 'data-cid', 'data-bem', 'role', 'name', 'type']
         });
     }
 
