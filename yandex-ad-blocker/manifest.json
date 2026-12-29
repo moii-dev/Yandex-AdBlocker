@@ -3,8 +3,6 @@
   "name": "Яндекс Блокировщик Рекламы",
   "version": "1.1",
   "description": "Блокирует рекламу в поисковой выдаче Яндекса",
-  "background": { "service_worker": "google-worker.js" },
-  "optional_host_permissions": ["https://www.google.com/*"],
   "permissions": [
     "activeTab",
     "storage"
@@ -27,7 +25,7 @@
         "*://*.yandex.com/search*",
         "*://*.ya.ru/search*"
       ],
-      "js": ["content.js", "google.js"],
+      "js": ["content.js"],
       "css": ["styles.css"],
       "run_at": "document_end"
     }

@@ -202,7 +202,11 @@
         if (node.childElementCount > 4) return false;
         const matches = value => value && value.length < 65 && RATED.test(normalize(value));
         if (!matches(node.getAttribute('aria-label')) && !matches(node.getAttribute('title'))) {
-            if (node.childElementCount && !Array.from(node.childNodes).some(child => child.nodeType === Node.TEXT_NODE && child.textContent.trim() || child.nodeType === Node.ELEMENT_NODE && !child.childElementCount)) return false;
+            // Не читаем textContent целых веток выдачи.
+            if (node.childElementCount && !Array.from(node.childNodes).some(child =>
+                child.nodeType === Node.TEXT_NODE ? /реклам|\+/.test(child.textContent.toLowerCase()) :
+                    child.nodeType === Node.ELEMENT_NODE && !child.childElementCount && /реклам|\+/i.test(child.textContent)
+            )) return false;
             if (!matches(node.textContent)) return false;
         }
         return !node.closest('h1,h2,h3,[role="heading"],.organic__text,.snippet');
@@ -236,6 +240,12 @@
         if (root.nodeType !== Node.ELEMENT_NODE) return;
         queueBlock(root);
         root.querySelectorAll(TARGET).forEach(queueBlock);
+        if (root.matches(MEDIA) && !root.closest(TARGET)) {
+            let parent = root.parentElement;
+            for (let i = 0; parent && i < 5 && !parent.matches("body,main,html") && !parent.querySelector(TARGET); i++, parent = parent.parentElement) {
+                parent.querySelectorAll(MARKER).forEach(findBanner);
+            }
+        }
         findBanner(root);
         root.querySelectorAll(MARKER).forEach(findBanner);
     }
