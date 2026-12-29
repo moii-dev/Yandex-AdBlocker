@@ -2,23 +2,17 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8">
-  <title>Блокировщик рекламы</title>
+  <title>Без рекламы</title>
   <link rel="stylesheet" href="style.css">
   <script defer src="popup.js"></script>
 </head>
 <body>
   <header>
-    <img src="icon48.png" width="38" height="38" alt="">
-    <div><h1>Блокировщик рекламы</h1>Поиск Яндекса</div>
+    <h1>Без рекламы</h1>
+    <button id="toggleButton" role="switch" aria-checked="false" aria-label="Блокировка на этой странице" disabled></button>
   </header>
-  <main>
-    <div class="status" role="status"><i id="statusDot"></i><span id="statusText">Проверяем вкладку…</span></div>
-    <h2>Скрыто объявлений</h2>
-    <div class="stats">
-      <div><strong id="blockedCount">—</strong>На странице</div>
-      <div><strong id="totalBlocked">—</strong>За всё время</div>
-    </div>
-  </main>
-  <button id="toggleButton" disabled>Проверяем вкладку…</button>
+  <p role="status" id="statusText">Проверяем вкладку…</p>
+  <main><strong id="blockedCount">—</strong><span>Скрыто на этой<br>странице</span></main>
+  <footer>За всё время <strong id="totalBlocked">—</strong></footer>
 </body>
 </html>

@@ -75,6 +75,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 return;
             }
 
+            blockedCount.classList.toggle('compact', response.blockedCount >= 100);
             blockedCount.textContent = format.format(response.blockedCount || 0);
         });
     }
@@ -93,29 +94,17 @@ document.addEventListener('DOMContentLoaded', function() {
 
     function showUnsupportedPageState() {
         document.body.dataset.state = 'unsupported';
-        statusText.textContent = 'Вне поиска Яндекса';
+        statusText.textContent = 'Откройте поиск Яндекса';
         blockedCount.textContent = '—';
         loadTotalStats();
-
         toggleButton.disabled = true;
-        toggleButton.classList.add('disabled');
-        toggleButton.textContent = 'Откройте поиск Яндекса';
     }
 
     function updateStatus(isEnabled) {
+        document.body.dataset.state = isEnabled ? 'on' : 'off';
+        statusText.textContent = isEnabled ? 'Поиск Яндекса · Включено' : 'Поиск Яндекса · Выключено';
         toggleButton.disabled = false;
-
-        if (isEnabled) {
-            document.body.dataset.state = 'on';
-            statusText.textContent = 'Блокировка включена';
-            toggleButton.textContent = 'Отключить на этой странице';
-            toggleButton.classList.remove('disabled');
-            return;
-        }
-
-        document.body.dataset.state = 'off';
-        statusText.textContent = 'Блокировка отключена';
-        toggleButton.textContent = 'Включить на этой странице';
-        toggleButton.classList.remove('disabled');
+        toggleButton.setAttribute('aria-checked', String(isEnabled));
+        toggleButton.title = isEnabled ? 'Отключить на этой странице' : 'Включить на этой странице';
     }
 });

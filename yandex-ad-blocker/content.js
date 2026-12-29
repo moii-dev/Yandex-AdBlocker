@@ -69,8 +69,8 @@
     const counted = new WeakSet();
     const dirty = new Set();
 
-    function checkBlock(element) {
-        const hide = !shouldKeepVisible(element) && (hasSignal(element) ||
+    function checkBlock(element, banner = false) {
+        const hide = !shouldKeepVisible(element) && (banner || hasSignal(element) ||
             Array.prototype.some.call(element.querySelectorAll(SIGNAL), hasSignal));
         if (!hide) {
             element.removeAttribute(BLOCKED_ATTR);
@@ -157,6 +157,7 @@
                 // У ссылки может быть некорректный адрес.
             }
         }
+        if (isRatedMarker(node)) return true;
         if (node.closest(CONTENT)) return false;
         const label = node.matches(LABEL);
         if (!label && node.closest('a,button')) return false;
@@ -192,6 +193,37 @@
             hasAdClass(container.className);
     }
 
+    const MARKER = 'span,div,small,aside,[aria-label],[title]';
+    const MEDIA = 'video,iframe,picture,canvas,[style*="background-image"],img';
+    const RATED = /^реклама\s*[·•|,–—-]?\s*(?:0|6|12|16|18)\s*\+$/;
+    const banners = new Set();
+
+    function isRatedMarker(node) {
+        if (node.childElementCount > 4) return false;
+        const matches = value => value && value.length < 65 && RATED.test(normalize(value));
+        if (!matches(node.getAttribute('aria-label')) && !matches(node.getAttribute('title'))) {
+            if (node.childElementCount && node.querySelector('* * * * * * * * * * * * * * * * * * * *')) return false;
+            if (!matches(node.textContent)) return false;
+        }
+        return !node.closest('h1,h2,h3,[role="heading"],.organic__text,.snippet');
+    }
+
+    function findBanner(marker) {
+        if (!isRatedMarker(marker) || marker.closest(TARGET)) return;
+        let box = marker;
+        for (let depth = 0; box && depth < 9; depth++, box = box.parentElement) {
+            if (box.matches('html,body,main,[role="main"],#search-result') ||
+                box.querySelector(TARGET + ',form,nav,main,[role="search"]')) return;
+            const media = Array.prototype.some.call(box.querySelectorAll(MEDIA), item =>
+                !item.matches('img') || item.width >= 160 || item.naturalWidth >= 300);
+            if (media && box.textContent.length < 1200) {
+                banners.add(box);
+                dirty.add(box);
+                return;
+            }
+        }
+    }
+
     function queueBlock(node) {
         let block = node.closest(TARGET);
         if (!block) return;
@@ -204,19 +236,22 @@
         if (root.nodeType !== Node.ELEMENT_NODE) return;
         queueBlock(root);
         root.querySelectorAll(TARGET).forEach(queueBlock);
+        findBanner(root);
+        root.querySelectorAll(MARKER).forEach(findBanner);
     }
 
     function flush() {
         scanTimer = null;
         for (const block of dirty) {
             if (!block.isConnected) continue;
-            if (!block.matches(TARGET) || block.parentElement?.closest('[' + BLOCKED_ATTR + ']')) {
+            if ((!block.matches(TARGET) && !banners.has(block)) || block.parentElement?.closest('[' + BLOCKED_ATTR + ']')) {
                 block.removeAttribute(BLOCKED_ATTR);
             } else {
-                checkBlock(block);
+                checkBlock(block, banners.has(block));
             }
         }
         dirty.clear();
+        banners.clear();
     }
 
     function startBlocking() {
@@ -228,6 +263,15 @@
                 if (!node?.isConnected) continue;
                 if (node.hasAttribute(BLOCKED_ATTR)) dirty.add(node);
                 queueBlock(node);
+                const hidden = node.closest('[' + BLOCKED_ATTR + ']');
+                if (hidden && !hidden.matches(TARGET)) {
+                    dirty.add(hidden);
+                    collect(hidden);
+                }
+                if (!node.closest(TARGET)) {
+                    findBanner(node);
+                    if (node.parentElement) findBanner(node.parentElement);
+                }
                 record.addedNodes.forEach(collect);
                 if (record.attributeName === 'class' && !node.matches(TARGET)) {
                     node.querySelectorAll(TARGET).forEach(queueBlock);
