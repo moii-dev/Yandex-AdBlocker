@@ -202,7 +202,7 @@
         if (node.childElementCount > 4) return false;
         const matches = value => value && value.length < 65 && RATED.test(normalize(value));
         if (!matches(node.getAttribute('aria-label')) && !matches(node.getAttribute('title'))) {
-            if (node.childElementCount && node.querySelector('* * * * * * * * * * * * * * * * * * * *')) return false;
+            if (node.childElementCount && !Array.from(node.childNodes).some(child => child.nodeType === Node.TEXT_NODE && child.textContent.trim() || child.nodeType === Node.ELEMENT_NODE && !child.childElementCount)) return false;
             if (!matches(node.textContent)) return false;
         }
         return !node.closest('h1,h2,h3,[role="heading"],.organic__text,.snippet');
@@ -255,6 +255,16 @@
     }
 
     function startBlocking() {
+        document.addEventListener("load", event => {
+            const item = event.target;
+            if (!item.matches?.(MEDIA) || item.closest(TARGET)) return;
+            let box = item.parentElement;
+            for (let i = 0; box && i < 5 && !box.matches("body,main,html") && !box.querySelector(TARGET); i++, box = box.parentElement) {
+                box.querySelectorAll(MARKER).forEach(findBanner);
+                if (banners.size) break;
+            }
+            if (dirty.size && !scanTimer) scanTimer = setTimeout(flush, 60);
+        }, true);
         collect(document.documentElement);
         flush();
         observer = new MutationObserver(records => {

@@ -67,3 +67,7 @@ main {
 #blockedCount.compact { font-size: 48px; overflow-wrap: anywhere; max-width: 130px; }
 footer { margin-top: 10px; color: var(--secondary); font-size: 15px; }
 footer strong { font-size: 18px; color: var(--ink); }
+#mix { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--rule); }
+#mix label { display: flex; align-items: center; justify-content: space-between; cursor: pointer; }
+#google { width: 18px; height: 18px; accent-color: var(--yellow); cursor: pointer; }
+#mix small { display: block; color: var(--secondary); margin-top: 4px; font-size: 12px; }

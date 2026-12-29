@@ -108,3 +108,30 @@ document.addEventListener('DOMContentLoaded', function() {
         toggleButton.title = isEnabled ? 'Отключить на этой странице' : 'Включить на этой странице';
     }
 });
+document.addEventListener('DOMContentLoaded', async () => {
+    if (!chrome.permissions) return;
+    const input = document.getElementById('google');
+    const status = document.getElementById('mixStatus');
+    const access = { origins: ['https://www.google.com/*'] };
+    input.checked = !!(await chrome.storage.local.get('mixGoogle')).mixGoogle &&
+        await chrome.permissions.contains(access);
+    document.getElementById('mix').hidden = false;
+    input.onchange = async () => {
+        input.disabled = true;
+        try {
+            if (input.checked && !await chrome.permissions.request(access)) {
+                input.checked = false;
+                status.textContent = 'Доступ к Google не предоставлен.';
+                return;
+            }
+            await chrome.storage.local.set({ mixGoogle: input.checked });
+            if (!input.checked) await chrome.permissions.remove(access);
+            status.textContent = input.checked ? 'Включено для поиска Яндекса' : '';
+        } catch {
+            input.checked = !!(await chrome.storage.local.get('mixGoogle')).mixGoogle;
+            status.textContent = 'Не удалось изменить настройку.';
+        } finally {
+            input.disabled = false;
+        }
+    };
+});

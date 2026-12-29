@@ -3,6 +3,8 @@
   "name": "Yandex Search AdBlocker",
   "version": "1.1",
   "description": "Blocks ads in Yandex search results",
+  "background": { "service_worker": "yandex-ad-blocker/google-worker.js" },
+  "optional_host_permissions": ["https://www.google.com/*"],
   "permissions": [
     "activeTab",
     "storage"
@@ -25,7 +27,7 @@
         "*://*.yandex.com/search*",
         "*://*.ya.ru/search*"
       ],
-      "js": ["yandex-ad-blocker/content.js"],
+      "js": ["yandex-ad-blocker/content.js", "yandex-ad-blocker/google.js"],
       "css": ["yandex-ad-blocker/styles.css"],
       "run_at": "document_end"
     }
